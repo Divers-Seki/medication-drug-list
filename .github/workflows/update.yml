@@ -1,0 +1,32 @@
+# 厚生労働省の薬の一覧を週に1回確かめ、新しければ取り込む。
+# 失敗したときは一覧を変えずに終わり、GitHubから持ち主にメールが届く。
+name: 薬の一覧の更新
+on:
+  schedule:
+    - cron: '17 21 * * 0' # 日本時間の月曜 6:17
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install openpyxl==3.1.5
+      - run: python3 -I update_drugs.py
+      # 公開リポジトリの定期実行は、60日間変更がないとGitHubに止められる。確認日を残して防ぐ
+      - run: TZ=Asia/Tokyo date +%F > last-checked.txt
+      - name: 保存する
+        run: |
+          git add drugs.json last-checked.txt
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git diff --cached --quiet drugs.json && m='新しい一覧がないことを確認' || m='薬の一覧を更新'
+          git commit -m "$m"
+          git push
